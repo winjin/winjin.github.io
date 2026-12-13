@@ -1,0 +1,29 @@
+name: Publish to WeChat Draft
+
+on:
+  push:
+    branches: [master]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Publish new posts to WeChat draft
+        env:
+          AppID: ${{ secrets.APPID }}
+          AppSecret: ${{ secrets.APPSECRET }}
+        run: |
+          # publish-wechat.mjs 读取本地 .env 的 AppID/AppSecret，CI 中从 Secrets 注入
+          printf 'AppID=%s\nAppSecret=%s\n' "$AppID" "$AppSecret" > .env
+          node scripts/publish-wechat.mjs --new

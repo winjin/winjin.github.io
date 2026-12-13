@@ -1,0 +1,157 @@
+---
+title: "2026 年流行的 coding-agent Skills 盘点：让 AI 编程助手变得更专业的技能清单"
+description: "skills.sh 上最流行的 coding-agent skills 盘点，涵盖规划、前端设计、测试、调试、浏览器自动化等类别，附安装命令、使用示例与避坑清单。"
+category: "tech"
+date: 2026-12-01
+tags: ["skills", "AI", "coding-agent", "claude-code", "opencode", "cursor", "developer-tools", "devops"]
+cover: "https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1200&h=630&fit=crop"
+draft: false
+---
+
+![AI 编程助手](https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=800&h=400&fit=crop)
+
+## 引言：什么是 skills？
+
+如果你在用 Claude Code、Codex、Cursor、OpenCode 或 Gemini CLI，大概率已经听过 “skill（技能）” 这个词。
+
+Skill 的核心很小：一个 `SKILL.md` 文件，里面写着这项技能该做什么、什么时候触发、用什么工具。安装后，你的编程助手在收到匹配的请求时，就会按 skill 里的规程去工作——不再是漫无目的地聊天，而是按步骤完成“规划 → 编写 → 测试 → 验证 → 提交”。
+
+技能生态的中心是 [skills.sh](https://www.skills.sh/)（Vercel 开源的 skills 目录）配套的 `skills` CLI，安装只需一条命令：
+
+```bash
+npx skills add <owner>/<repo> --skill <skill-name>
+```
+
+比如安装 Cloudflare 的安全审计 skill：
+
+```bash
+npx skills add https://github.com/cloudflare/security-audit-skill \
+  --skill security-audit
+```
+
+不同 agent 对 skill 的支持略有差异：Claude Code、Cursor、Codex 多以插件或技能形式加载；OpenCode、Goose 直接读本地 `SKILL.md`。具体以每个 skill 的 README 为准。
+
+## 流行 skills 盘点（按类别）
+
+下面按使用场景分类列举 skills.sh 上近期安装量较高、社区讨论多的 skills（安装数来自 skills.sh，2026 年 11 月统计，不同计数器不可直接相加，仅供参考）：
+
+### 一、方法论与规划类：先想再写，不盲目摸代码
+
+这类 skill 不直接写业务代码，而是约束 agent 的工作方式，适合在任务开始前安装。
+
+| skill | 来源 | 安装数（约） | 主要作用 |
+|-------|------|-------------|---------|
+| find-skills | vercel-labs/skills | 4.6M | 帮助 agent 发现并安装其他技能，配合 CLI 使用 |
+| brainstorming | obra/superpowers | 445K | 把模糊需求梳理成可执行的设计方案，再动手写代码 |
+| writing-plans | obra/superpowers | 318K | 从需求或规格写出可评审的分步实现计划 |
+| verification-before-completion | obra/superpowers | 248K | 要求 agent 在说“完成”前先运行验证命令并展示输出 |
+| grill-me | mattpocock/skills | 1.64M | 连续追问，把计划或设计中的每个未决问题都问清楚 |
+| grill-with-docs | mattpocock/skills | 1.40M |  grill-me 的升级版，边追问边写 ADR 和术语表 |
+
+**使用示例**：在给 agent 下达一个新功能任务前，先让它启动 `brainstorming` 把设计方案定下来，再切回正常模式编码，能避免半路推翻重写。
+
+### 二、前端与 UI 设计类：让界面不像“AI 做的”
+
+AI 生成的页面常通用、模板感强。这类 skill 给 agent 注入设计方向与最佳实践。
+
+| skill | 来源 | 安装数（约） | 主要作用 |
+|-------|------|-------------|---------|
+| frontend-design | anthropics/skills | 1.19M | 视觉方向、字体排版、避免模板化默认风格 |
+| vercel-react-best-practices | vercel-labs/agent-skills | 947K | React/Next.js 性能规则，按影响度排序 |
+| web-design-guidelines | vercel-labs/agent-skills | 926K | 按可访问性、性能、用户体验审计 UI 代码 |
+| taste-skill | leonxlnx/taste-skill | 650K | 艺术指导、参考图片、浏览器里的设计检查 |
+| impeccable | pbakaus/impeccable | 349K | 设计语言，提供 polish、critique、audit 等命令 |
+
+**使用示例**：在 React 项目里，安装 `vercel-react-best-practices` 后，agent 写组件时会优先考虑数据获取模式、包体积优化、可访问性等，而不是只堆代码。
+
+### 三、测试与质量类：不写测试不提交
+
+| skill | 来源 | 安装数（约） | 主要作用 |
+|-------|------|-------------|---------|
+| test-driven-development | obra/superpowers | 256K | “先有失败的测试，再有生产代码”，红绿重构循环 |
+| tdd | mattpocock/skills | 1.1M | 把工作切成纵向切片，按 TDD 流程推进 |
+| webapp-testing | anthropics/skills | 184K | 用 Playwright 在真实浏览器里验证本地 Web 应用 |
+| code-review | mattpocock/skills | 332K | 按审查清单检查代码变更，找出隐患 |
+
+**使用示例**：在 Pull Request 审查前，先用 `code-review` 让 agent 自我检查一遍，能拦截掉大部分低级逻辑错误和安全疏忽。
+
+### 四、调试与排障类：找根因，不打补丁
+
+| skill | 来源 | 安装数（约） | 主要作用 |
+|-------|------|-------------|---------|
+| systematic-debugging | obra/superpowers | 351K | 禁止在找到根因前提出修复，分四阶段排障 |
+| diagnosing-bugs | mattpocock/skills | 819K | 构建复现反馈圈 → 最小化 → 假设 → 仪表 → 修复 → 回归测试 |
+
+**使用示例**：遇到一个难复现的并发 Bug，用 `systematic-debugging` 让 agent 先写复现用例、收集证据，再分析根因，避免“改一行代码祈祷好转”。
+
+### 五、浏览器与自动化类：让 agent 会上网、会操作 UI
+
+| skill | 来源 | 安装数（约） | 主要作用 |
+|-------|------|-------------|---------|
+| agent-browser | vercel-labs/agent-browser | 1.79M | 给 agent 提供可操作的浏览器 CLI，可点击、填表、截图 |
+| nano-banana-pro | steipete | 109K | 图片/视频生成相关自动化 |
+
+**使用示例**：需要验证一个第三方网站的登录流程是否按预期工作，`agent-browser` 可以让 agent 打开浏览器、输入账号密码、点击登录、观察结果，而不是只读文档猜测。
+
+### 六、安全与专业领域类
+
+| skill | 来源 | 安装数（约） | 主要作用 |
+|-------|------|-------------|---------|
+| security-audit | cloudflare/security-audit-skill | 未公开 precise 数 | 六阶段安全审计，输出结构化发现（已在前文详述） |
+| supabase-postgres-best-practices | supabase/agent-skills | 459K | Supabase/PostgreSQL 使用最佳实践 |
+
+## 如何安装与使用：一个完整示例
+
+以在本地 Node.js 项目中安装并使用 `tdd` + `code-review` 为例：
+
+```bash
+# 1. 安装两个 skill
+npx skills add obra/superpowers --skill test-driven-development
+npx skills add mattpocock/skills --skill code-review
+
+# 2. 启动编程助手，在项目目录下下达任务
+# "实现一个用户注册 API，先写测试，再写代码，最后自助审查"
+```
+
+agent 会按 `test-driven-development` 的规程：先写一个失败的测试，再写最少量的代码让测试通过，最后重构。完成后，触发 `code-review` 对自己的变更做一次自我审查，输出审查意见。
+
+如果 agent 写错了，你可以直接说：
+
+```
+按照 code-review 的意见修复发现的问题，再次运行测试确认通过。
+```
+
+## 如何选择：不看安装数，看 SKILL.md
+
+skills.sh 的安装数只能作为参考，不能直接排名，原因如下：
+
+1. **不同计数器口径不同**：skills.sh 只统计 `npx skills add` 的安装；Claude Code 插件市场、GitHub Star、SKILL.md 副本数统计的都是不同东西，不可直接相加。
+2. **安装数可被刷**：有同名仓库冒充热门 skill（如多个 `superpowers` 仓库），安装数虚高；一定要看仓库所有者，不要只看库名。
+3. **高安装数不等于低风险**：skills.sh 的安全审计页面显示，部分百万级安装的 skill 也被标记为中高风险。
+
+建议安装前做三件事：
+
+- 读一遍 `SKILL.md`，确认触发条件、所需工具、输出产物是否符合你的预期。
+- 查看仓库的安全审计结果（skills.sh 上有 Gen Agent Trust Hub、Socket、Snyk 评级）。
+- 锁定具体版本或提交，避免后续主分支更新带来行为变更。
+
+## 避坑清单
+
+| 坑点 | 说明 | 解决办法 |
+|------|------|----------|
+| skill 不触发 | 请求关键词不匹配 skill 的触发描述 | 阅读 SKILL.md 的 trigger 部分，用匹配的措辞下达任务 |
+| 安装后没效果 | 技能未生效或 agent 没加载 | 确认 agent 版本支持 skill，按 README 重新加载或重启 agent |
+| 跨 agent 不兼容 | Claude Code 写的 skill 调用了 OpenCode 没有的工具 | 优先选标注支持你所用 agent 的 skill；OpenCode 可读 SKILL.md 但工具集不同 |
+| 名字撞车 | 多个仓库叫 `superpowers`，装错 | 认准所有者（如 `obra/superpowers`），不要只搜库名 |
+| 过度依赖 skill | 让 agent 全权负责设计与决策 | skill 是辅助，关键架构和安全决策仍需人工评审 |
+
+## 总结
+
+2026 年的 coding-agent skills 已经从单一的“提示词模板”发展成能约束工作流、嵌入浏览器、执行安全审计的小型自动化能力。无论你是想写更规范的前端代码（`frontend-design`、`vercel-react-best-practices`）、坚持 TDD（`test-driven-development`、`tdd`）、排查难搞的 Bug（`systematic-debugging`），还是让 agent 会操作浏览器（`agent-browser`），skills.sh 上大概率有现成的技能可用。
+
+建议先从 `find-skills` 开始，根据自己的项目类型挑 2–3 个技能安装试用，再根据实际效果增减。记住：技能帮 agent 做得更好，但“审计 agent 的工作”仍是人的职责。
+
+- 技能目录：https://www.skills.sh/
+- Cloudflare 安全审计 skill：https://github.com/cloudflare/security-audit-skill
+- 超能力工作流：https://github.com/obra/superpowers
+- Matt Pocock 技能集：https://github.com/mattpocock/skills

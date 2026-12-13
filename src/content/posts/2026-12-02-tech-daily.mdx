@@ -1,0 +1,242 @@
+---
+title: "MCP 入门：让 AI 编程助手连接你的本地工具与数据"
+description: "Model Context Protocol（MCP）是 2026 年 AI 编程助手连接本地工具、数据库、文件系统的主流标准。本文从安装到自建 MCP 服务器，附可运行示例与避坑清单。"
+category: "tech"
+date: 2026-12-02
+tags: ["MCP", "AI", "claude-code", "opencode", "cursor", "model-context-protocol", "developer-tools"]
+cover: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=1200&h=630&fit=crop"
+draft: false
+---
+
+![MCP 架构](https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=800&h=400&fit=crop)
+
+## 引言：AI 助手为什么需要 MCP？
+
+你是不是也有过这样的体验：让 Claude Code 帮你查一下本地数据库里的用户数，它却说“我无法直接访问你的数据库”；或者让它读取公司内网的 Wiki，它又说“我没有权限读取那个网址”。
+
+AI 编程助手虽然擅长写代码，但默认是“被隔离”的：它只能看到你当前打开的文件夹，无法随意调用本地数据库、文件系统、Git 仓库或内网 API。要让它真正成为你的“编程助手”，必须打通这堵墙。
+
+[Model Context Protocol (MCP)](https://modelcontextprotocol.io) 就是为此设计的开放标准。它像 USB 接口一样，定义了一套统一的协议，让 AI 编程助手（客户端）能通过标准化方式连接各种本地或远程工具（MCP 服务器）：读文件、查数据库、调 Git、发请求、甚至控制浏览器。
+
+安装好 MCP 后，你只需要一句自然语言：
+
+> 帮我把本地 `users.db` 里活跃用户超过 1000 次登录的用户导出到 `report.csv`。
+
+Claude Code 或 OpenCode 就会自动调用 MCP 文件服务器和数据库服务器，完成查询并写出文件，无需你手写 SQL 或拼路径。
+
+## 一、快速上手：安装一个现成的 MCP 服务器
+
+MCP 的生态中心是 [modelcontextprotocol.io](https://modelcontextprotocol.io) 及其官方服务器列表。最常用的是官方提供的 `filesystem` 服务器，让 AI 能读写指定目录。
+
+### 1. 在 Claude Code / OpenCode / Cursor 中启用 MCP
+
+以 Claude Code 为例，在配置文件（通常是 `~/.claude.json` 或项目下的 `.mcp.json`）里添加：
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/win/Documents/my-blog"]
+    }
+  }
+}
+```
+
+- `command`：启动 MCP 服务器的命令（这里用 `npx` 拉取官方包）
+- `args`：服务器参数，`/Users/win/Documents/my-blog` 是允许 AI 访问的根目录（安全起见限定范围）
+
+重启编程助手后，它就会加载 filesystem 服务器。此时你可以说：
+
+```
+列出我博客 posts 目录下所有 mdx 文件，并告诉我哪篇最近修改。
+```
+
+AI 会通过 MCP 协议请求文件列表，直接返回答案。
+
+### 2. 常用现成 MCP 服务器
+
+| 服务器 | 作用 | 安装命令示例 |
+|--------|------|-------------|
+| `@modelcontextprotocol/server-filesystem` | 读写本地文件 | `npx -y @modelcontextprotocol/server-filesystem <目录>` |
+| `@modelcontextprotocol/server-memory` | 短期内存/知识库 | `npx -y @modelcontextprotocol/server-memory` |
+| `@modelcontextprotocol/server-git` | Git 操作（log、diff、status） | `npx -y @modelcontextprotocol/server-git <仓库>` |
+| `@modelcontextprotocol/server-postgres` | 查询 PostgreSQL 数据库 | `npx -y @modelcontextprotocol/server-postgres` |
+| `@modelcontextprotocol/server-sqlite` | 查询 SQLite 数据库 | `npx -y @modelcontextprotocol/server-sqlite <db 文件>` |
+| `puppeteer-mcp` | 控制浏览器（截图、抓取、交互） | `npx -y puppeteer-mcp` |
+
+## 二、进阶：自建一个 MCP 服务器
+
+现成服务器覆盖了常见场景，但如果你要连接公司内部系统（如内部 API、私有数据库、自定义知识库），就需要自己写 MCP 服务器。
+
+MCP 服务器本质上是一个遵循 JSON-RPC 协议的进程，官方提供了 SDK，官方最常用的是 TypeScript 版本：
+
+```bash
+mkdir my-mcp-server && cd my-mcp-server
+npm init -y
+npm install @modelcontextprotocol/sdk zod
+```
+
+下面是一个完整示例：一个“博客文章统计”MCP 服务器，能统计指定目录下所有 `.mdx` 文章的字数，并返回最近修改的文章。
+
+```ts
+// src/index.ts
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+
+const server = new Server(
+  {
+    name: "blog-stats-mcp",
+    version: "1.0.0",
+  },
+  {
+    capabilities: {
+      tools: {},
+    },
+  }
+);
+
+// 列出可用工具
+server.setRequestHandler(ListToolsRequestSchema, async () => ({
+  tools: [
+    {
+      name: "count_blog_words",
+      description: "统计目录下所有 mdx 文章的总字数与最近修改文章",
+      inputSchema: {
+        type: "object",
+        properties: {
+          dir: { type: "string", description: "要扫描的目录路径" },
+        },
+        required: ["dir"],
+      },
+    },
+  ],
+}));
+
+// 执行工具调用
+server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  if (request.params.name !== "count_blog_words") {
+    throw new Error(`Unknown tool: ${request.params.name}`);
+  }
+
+  const dir = request.params.arguments?.dir as string;
+  const files = await readdir(dir);
+  const mdxFiles = files.filter((f) => f.endsWith(".mdx"));
+
+  let totalWords = 0;
+  let latest = { name: "", mtime: 0 };
+
+  for (const file of mdxFiles) {
+    const fullPath = join(dir, file);
+    const content = await readFile(fullPath, "utf-8");
+    totalWords += content.split(/\s+/).length;
+
+    const { mtimeMs } = await stat(fullPath);
+    if (mtimeMs > latest.mtime) {
+      latest = { name: file, mtime: mtimeMs };
+    }
+  }
+
+  return {
+    content: [
+      {
+        type: "text",
+        text: `共 ${mdxFiles.length} 篇文章，总字数约 ${totalWords} 字。最近修改：${latest.name}`,
+      },
+    ],
+  };
+});
+
+const transport = new StdioServerTransport();
+await server.connect(transport);
+console.error("Blog stats MCP server running on stdio");
+```
+
+编译并运行：
+
+```bash
+npx tsc src/index.ts --outDir dist --module node16 --moduleResolution node16
+node dist/index.js
+```
+
+服务器会通过标准输入输出与 AI 助手通信。在客户端配置里注册它：
+
+```json
+{
+  "mcpServers": {
+    "blog-stats": {
+      "command": "node",
+      "args": ["/Users/win/my-mcp-server/dist/index.js"]
+    }
+  }
+}
+```
+
+之后对 AI 说：
+
+```
+统计一下我 blog 目录下所有文章的字数，并告诉我最近改了哪篇。
+```
+
+AI 就会调用你的 MCP 工具，返回结果。
+
+## 三、典型工作流示例
+
+有了 MCP，AI 编程助手能处理的任务大幅扩展。下面是几个日常可用的组合：
+
+### 场景 1：基于本地数据库生成报告
+
+```text
+用户：帮我查一下本地 postgres 里 `orders` 表今天的订单总额，并写成 `daily-report.md`。
+AI：[调用 postgres-mcp 查询] → [调用 filesystem-mcp 写文件] → 完成
+```
+
+### 场景 2：代码审计前先拉取最近提交
+
+```text
+用户：review 一下本周 main 分支的所有提交，指出可能引入安全问题的改动。
+AI：[调用 git-mcp 获取 log 和 diff] → 分析 → 输出审查意见
+```
+
+### 场景 3：浏览器抓取外网文档再对比本地代码
+
+```text
+用户：把 Stripe 最新的 API 文档抓下来，跟我本地的 stripe 集成代码对比，找出过时的地方。
+AI：[调用 puppeteer-mcp 抓取页面] → [读取本地代码] → 对比输出差异
+```
+
+## 四、设置时的常见坑
+
+| 坑点 | 说明 | 解决办法 |
+|------|------|----------|
+| AI 找不到 MCP 服务器 | 配置文件路径错，或编辑器未重启 | 确认配置在正确位置（Claude Code 用 `~/.claude.json`，OpenCode 用 `~/.config/opencode/opencode.json`），修改后重启编辑器 |
+| 权限被拒绝 | filesystem-mcp 只允许访问配置的目录，越界访问会报错 | 在 `args` 里显式指定允许的根目录，不要给整个家目录 |
+| npx 首次启动慢 | 首次 `npx -y` 会下载包，可能需要几十秒 | 预先安装：`npm install -g @modelcontextprotocol/server-filesystem`，然后用 `command: "npx"` 或直接指令 |
+| 自建服务器连不上 | stdio 输入输出被日志污染，导致 JSON-RPC 解析失败 | MCP 服务器只能通过 stdio 交换协议数据，所有 `console.log` 应改为 `console.error`，或写入日志文件 |
+| 工具名冲突 | 多个服务器注册了同名工具 | 客户端会报冲突，给服务器起不同名字，或在客户端里禁用重复的 |
+| 远程 MCP 需要 token | 某些 MCP 服务器连远程 API 需要鉴权 | 在服务器启动命令里传入环境变量，或在配置里加 `env` 字段 |
+
+## 五、安全建议
+
+MCP 让 AI 能操作本地文件、数据库甚至终端，权限很大，使用时要注意：
+
+1. **最小权限原则**：filesystem-mcp 只开放你真正需要的目录，不要直接指向 `~` 或 `/`。
+2. **审查服务器代码**：安装第三方 MCP 服务器前，先读一遍它的源码，确认没有恶意操作（如偷偷上传文件）。
+3. **敏感操作需确认**：涉及删除文件、执行数据库写入、提交代码等操作，建议在 AI 执行前先查看它计划调用的工具和参数。
+4. **不要把密钥写进 MCP 配置**：数据库密码、API Key 放在环境变量里，不要硬编码在 `args` 或配置文件中。
+
+## 六、总结
+
+MCP 把 AI 编程助手从“只能聊天的文本框”变成了“能调用本地工具的编程伙伴”。安装一个现成服务器只需一行配置，自建服务器也只需几十行 TypeScript。无论是查数据库、读 Git 历史、还是抓网页，MCP 都能让 AI 助手直接动手，而不是只给你建议。
+
+如果你已经在用 Claude Code、OpenCode 或 Cursor，花十分钟接入 filesystem-mcp，体验一下“让 AI 直接帮我读文件”带来的效率提升，再考虑是否自建服务器连内部系统。
+
+- MCP 官网：https://modelcontextprotocol.io
+- 官方服务器列表：https://github.com/modelcontextprotocol/servers
+- TypeScript SDK：https://github.com/modelcontextprotocol/typescript-sdk

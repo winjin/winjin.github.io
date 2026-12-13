@@ -1,0 +1,239 @@
+---
+title: "Omarchy 入门与安全配置指南：Arch + Hyprland 桌面从安装到中文输入法"
+description: "Omarchy 是基于 Arch Linux、Hyprland 与 Quickshell 的 omakase 桌面发行版。本文从安装、基础配置、中文输入法到安全加固，由浅入深带你上手，附可运行命令与避坑清单。"
+category: "tech"
+date: 2026-12-03
+tags: ["Omarchy", "Arch Linux", "Hyprland", "Wayland", "Linux", "中文输入法", "桌面环境", "安全"]
+cover: "https://images.unsplash.com/photo-1542751371-adc38448a05e?w=1200&h=630&fit=crop"
+draft: false
+---
+
+![Omarchy 桌面](https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&h=400&fit=crop)
+
+## 引言：什么是 Omarchy？
+
+如果你尝试过 Arch Linux，大概率知道它的两面性：极其强大，但安装和配置门槛高。Omarchy 试图改变这一点——它是一个基于 Arch 的“omakase”桌面发行版，自带 Hyprland（Wayland 平铺窗口管理器）和 Quickshell（桌面构建套件），开箱即用 Neovim、Chrome、Obsidian、LibreOffice 等工具，零冗余，只保留作者日常使用的软件。
+
+Omarchy 的核心理念是“美观即生产力”，同时又不放弃 Linux 的本质：你会手动编辑配置文件，大量使用终端，但所有常见操作都能通过 `Super + Space` 唤出的 Omarchy 菜单完成。
+
+本文按「由浅入深」的顺序，从安装到中文输入法，再到安全加固，带你完整上手 Omarchy。
+
+## 一、安装 Omarchy（由易到难）
+
+Omarchy 提供两种安装路径：官方 ISO 全盘安装（推荐新手），以及在现有 Arch Linux 上运行安装脚本（适合已有 Arch 系统的进阶用户）。
+
+### 方法 1：官方 ISO 安装（推荐）
+
+这是最稳妥的路径，大约 15 分钟完成：
+
+1. 从 https://omarchy.org 下载 ISO（约 6.8 GB）
+2. 用 balenaEtcher（macOS/Windows）或 `dd`（Linux）写入 USB 盘
+3. 进入 BIOS/UEFI，**关闭 Secure Boot**（以及 TPM、Fast Boot），否则无法引导
+4. 从 USB 启动，按向导回答 7 个提示：键盘布局、用户名、密码（同时作用于用户、root 和 LUKS）、姓名/邮件、主机名、时区、确认
+5. 选定目标磁盘，确认格式化（会擦除整块盘，LUKS 全盘加密 + btrfs）
+6. 重装，重启后在 LUKS 口令提示处输入密码，进入 Hyprland 桌面
+
+> ⚠️ LUKS 密码提示发生在操作系统启动前，此时蓝牙键盘不可用，请准备有线或 2.4G 无线键盘。
+
+### 方法 2：在现有 Arch 上安装（进阶）
+
+如果你已经装好干净的 Arch Linux（无 GNOME/KDE 等冲突桌面），可以直接运行 Omarchy 安装脚本：
+
+```bash
+curl -fsSL https://omarchy.org/install | bash
+```
+
+脚本会完成预检查、安装软件包、配置 Hyprland、设置 Quickshell、应用主题、启用系统服务。运行完成后按提示重启即可。
+
+## 二、基础配置：从菜单开始，再到配置文件
+
+安装完成后，你直接进入 Hyprland。Omarchy 的所有设置入口是 `Super + Space` 菜单（Apps / Install / Style / Setup / Update / System…）。
+
+### 快速上手的几个默认快捷键
+
+| 快捷键 | 作用 |
+|--------|------|
+| `Super + Space` | 打开 Omarchy 菜单（所有设置的总入口） |
+| `Super + K` | 查看全部按键绑定，可搜索 |
+| `Super + Enter` | 打开终端（foot） |
+| `Super + 1~9` | 切换工作区 |
+| `Super + Shift + 1~9` | 将窗口移到指定工作区 |
+| `Super + T` | 窗口平铺/浮动切换 |
+| `Super + W` | 关闭窗口 |
+
+### 修改配置：`~/.config` 是你的地盘
+
+Omarchy 的系统默认配置位于 `/usr/share/omarchy`，**不要直接修改那里**，更新会被覆盖。你的个性化配置应放在 `~/.config`，Omarchy 会优先读取：
+
+| 文件 | 作用 |
+|------|------|
+| `~/.config/hypr/hyprland.lua` | Hyprland 主配置（Lua 语言） |
+| `~/.config/hypr/bindings.lua` | 自定义按键绑定 |
+| `~/.config/hypr/input.lua` | 键盘布局、鼠标、触控板 |
+| `~/.config/hypr/monitors.lua` | 显示器、缩放、旋转 |
+| `~/.config/hypr/looknfeel.lua` | 间距、边框、动画、外观 |
+| `~/.config/omarchy/shell.json` | 顶部栏、小部件、锁屏、休眠 |
+| `~/.config/foot/foot.ini` | 终端 foot 的配置 |
+
+修改后，从 Omarchy 菜单的「Setup > Config」打开对应文件，保存后相关进程会自动重启。
+
+### 示例：把键盘布局改为中文/英文混合
+
+编辑 `~/.config/hypr/input.lua`，将 `kb_layout` 设为你需要的布局：
+
+```lua
+-- ~/.config/hypr/input.lua 示例片段
+kb_layout = "us,cn"
+kb_variant = ",pinyin"
+kb_options = "grp:alt_shift_toggle,compose:caps"
+```
+
+保存后按 `Super + K` 确认生效，或用 `hyprctl reload` 重载 Hyprland。
+
+> ⚠️ `kb_options` 是一个完整的字符串，自定义会替换默认值。若想保留默认里的 `compose:caps`、`shift:both_capslock_cancel`，必须在你的字符串里重复写出。
+
+## 三、设置中文输入法（Wayland + fcitx5）
+
+这是很多新用户卡住的地方。Omarchy 基于 Wayland，输入法不能直接沿用 X11 时代的经验，需要配置 fcitx5 以及 Wayland 环境变量。
+
+### 1. 安装 fcitx5 及中文引擎
+
+在终端执行：
+
+```bash
+# 安装 fcitx5 框架与中文输入引擎（rime 或 ibus 倒搜等，此处以 rime 为例）
+sudo pacman -S fcitx5 fcitx5-configtool fcitx5-rime fcitx5-gtk fcitx5-qt
+```
+
+如果你更喜欢 Google 拼音或搜狗，可从 AUR 安装对应引擎。
+
+### 2. 配置 Wayland 环境变量
+
+Wayland 下，应用需通过环境变量知道使用哪个输入法。编辑 `~/.config/environment.d/env.conf`（或 `~/.profile`，但 systemd 用户会话推荐 environment.d）：
+
+```ini
+# ~/.config/environment.d/env.conf
+GTK_IM_MODULE=fcitx
+QT_IM_MODULE=fcitx
+XMODIFIERS=@im=fcitx
+SDL_IM_MODULE=fcitx
+GLFW_IM_MODULE=fcitx
+```
+
+保存后重启会话（注销再登录，或重启电脑）。
+
+### 3. 在 Hyprland 里自动启动 fcitx5
+
+编辑 `~/.config/hypr/autostart.lua`，加入 fcitx5 守护进程：
+
+```lua
+-- ~/.config/hypr/autostart.lua
+hl.exec("fcitx5 -d")
+```
+
+保存后 `hyprctl reload`，或重启 Hyprland 会话。
+
+### 4. 验证输入法
+
+打开任意 GTK/Qt 应用（如 foot 终端、Chrome），按 `Ctrl + Space`（或你在 fcitx5 中设置的触发键），应能弹出中文输入候选框。如果没反应，运行：
+
+```bash
+fcitx5-diagnose
+```
+
+检查缺少的依赖或环境变量是否生效。
+
+### 5. 中文字体（防方框）
+
+中文输入出来如果显示方框，安装中文字体：
+
+```bash
+sudo pacman -S noto-fonts-cjk wqy-zenhei wqy-microhei
+```
+
+在 `~/.config/fontconfig/fonts.conf` 里调整字体优先级，或通过 Omarchy 菜单的 Style 菜单更换系统主题字体。
+
+## 四、如何安全使用 Omarchy
+
+Omarchy 默认已做了一些安全加固（LUKS 全盘加密、限制 root 直登等），但作为滚动发行版，日常维护是安全的关键。
+
+### 1. 磁盘加密（已默认开启）
+
+安装时 Omarchy 使用 LUKS 对整块盘加密，每次开机输入密码解密。这对笔记本电脑尤为重要，防止硬盘被物理取走时数据泄露。
+
+### 2. 定期更新：`omarchy-update`
+
+Omarchy 是滚动发行版，安全补丁随 pacman 同步发布。官方提供了一键更新命令：
+
+```bash
+omarchy-update
+```
+
+它会更新系统包、AUR 包、固件和 Omarchy 本身，并在更新前自动创建 btrfs 快照，出问题可回滚。建议每周运行一次。
+
+### 3. 防火墙
+
+Arch 默认不开防火墙，Omarchy 也不例外。如在公共网络使用，建议启用：
+
+```bash
+sudo systemctl enable --now nftables
+# 或使用 ufw（需自行安装：sudo pacman -S ufw）
+sudo ufw enable
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+```
+
+### 4. 用户权限与 sudo
+
+Omarchy 创建的普通用户默认在 sudoers 中。不要日常使用 root 登录图形界面；需要管理员操作时用 `sudo`，并在 `/etc/sudoers.d/` 中按需细化权限。
+
+### 5. Secure Boot 与引导安全
+
+Omarchy 要求关闭 Secure Boot 才能安装（Limine 引导未经微软签名）。如果你在企业环境或需要 Secure Boot，需自行签名内核和引导模块，这超出了 Omarchy 默认支持范围，建议先在测试机上验证。
+
+### 6. 配置文件备份
+
+你的个性化配置都在 `~/.config`，建议用 Git 或 Stow 备份，防止重装时丢失：
+
+```bash
+cd ~
+git init .config-backup
+git -C .config-backup add .config/hypr .config/omarchy .config/foot .config/environment.d
+git -C .config-backup commit -m "Backup Omarchy dotfiles"
+```
+
+## 五、参考教程与资源
+
+| 资源 | 链接 | 适合场景 |
+|------|------|----------|
+| Omarchy 官方手册 | https://omarchy.org/manual/ | 最权威，从安装到配置文件说明 |
+| Omarchy: the complete guide | https://ulrichrozier.com/omarchy/en/ | 安装、快捷键、首要配置，适合第一天上手 |
+| Making Omarchy Comfortable | https://themissingmanual.dev/guides/making-omarchy-comfortable | dotfiles、Lua 配置、缩放、输入布局深入 |
+| Awesome Omarchy Guide | https://github.com/nocstah/awesome-omarchy-guide | 系统要求、ISO 安装、手动安装、硬件兼容性 |
+| Hyprland 官方文档 | https://wiki.hyprland.org/ | Hyprland 配置细节、Wayland 规则 |
+| fcitx5 中文文档 | https://fcitx-im.org/wiki/Fcitx5 | 输入法配置与排查 |
+
+> 建议新手先读完「Omarchy: the complete guide」的前四章，再结合官方手册查阅具体配置文件含义。
+
+## 六、避坑清单
+
+| 坑点 | 说明 | 解决办法 |
+|------|------|----------|
+| 安装时 Secure Boot 开启 | Limine 引导未签名，无法启动 | BIOS 里关闭 Secure Boot、TPM、Fast Boot |
+| LUKS 密码提示时蓝牙键盘不工作 | 预 OS 环境不支持蓝牙 | 用有线或 2.4G 键盘输入开机密码 |
+| 中文输入法无反应 | Wayland 环境变量未生效，或 fcitx5 未启动 | 检查 `~/.config/environment.d/env.conf`，确保 `hypr/autostart.lua` 里有 `fcitx5 -d` |
+| 修改 `/usr/share/omarchy` 下文件无效或被覆盖 | 那是系统文件，更新会重置 | 所有改动写在 `~/.config` 对应路径下 |
+| `kb_options` 自定义后丢失默认合成键 | 它会整体替换默认字符串 | 把想保留的默认选项（如 `compose:caps`）一起写进去 |
+| 字体显示方框 | 未安装中文字体 | `sudo pacman -S noto-fonts-cjk` |
+| 更新后某些配置失效 | Hyprland 版本升级导致 Lua 语法变化 | 阅读 Omarchy 更新公告，检查 `~/.config/hypr/*.lua` 兼容性 |
+| 双电脑共享 dotfiles 导致路径硬编码 | 某些配置里写了绝对路径 | 用环境变量或相对路径，必要时按机器分条目 |
+
+## 七、总结
+
+Omarchy 把 Arch Linux 的强大与 Hyprland 的现代 Wayland 桌面打包成了开箱即用的 omakase 系统。上手路径很清晰：用官方 ISO 安装 → 从 `Super + Space` 菜单熟悉快捷键 → 在 `~/.config` 里调整配置 → 安装 fcitx5 并配置 Wayland 环境变量解决中文输入 → 开启 `omarchy-update` 每周更新保持安全。
+
+如果你喜欢“手动掌控每一寸配置”又不想从零组装 Arch，Omarchy 是值得尝试的选择。先在虚拟机或备用机上跑一遍安装，等流程熟了再迁移到主力机。
+
+- 官网：https://omarchy.org
+- 官方手册：https://omarchy.org/manual/
+- 安装脚本：`curl -fsSL https://omarchy.org/install | bash`
